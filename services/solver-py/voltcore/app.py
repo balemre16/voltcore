@@ -58,6 +58,8 @@ MOUNTED_ROUTERS = _mount_optional_routers()
 WEB_DIR = Path(__file__).resolve().parent / "web"
 if WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+if (WEB_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(WEB_DIR / "assets")), name="assets")
 
 
 @app.get("/", response_class=HTMLResponse)

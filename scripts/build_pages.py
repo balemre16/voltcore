@@ -1,4 +1,12 @@
-"""Build static GitHub Pages bundle in `docs/` with live pre-computed solver snapshots."""
+"""Build static GitHub Pages bundle in `docs/` from the Vite output.
+
+Copies the built React bundle (`index.html`, `assets/*`, plus any other
+static files) from `services/solver-py/voltcore/web/` into `docs/`, removing
+stale hashed assets first, then pre-computes verified solver snapshots for
+every endpoint in `DEFAULTS` (extracted from
+`apps/web/src/data/defaults.js`) into `docs/demo-data.json`. The React app
+falls back to that file natively, so no JS patching is needed here.
+"""
 from __future__ import annotations
 
 import json
@@ -13,39 +21,73 @@ sys.path.insert(0, str(ROOT / "services" / "solver-py"))
 from fastapi.testclient import TestClient  # noqa: E402
 from voltcore.app import app  # noqa: E402
 
+WEB_DIR = ROOT / "services" / "solver-py" / "voltcore" / "web"
+DOCS_DIR = ROOT / "docs"
+DEFAULTS_JS = ROOT / "apps" / "web" / "src" / "data" / "defaults.js"
+
+# Legacy vanilla-app artifacts that must not linger in the Vite Pages bundle.
+LEGACY_FILES = ("app.js", "styles.css", "help-data-ab.js", "help-data-cde.js", "help-ui.js")
+
+
+def extract_defaults() -> dict:
+    text = DEFAULTS_JS.read_text(encoding="utf-8")
+    m = re.search(r"/\*__DEFAULTS_START__\*/\s*(\{.*?\})\s*/\*__DEFAULTS_END__\*/", text, re.S)
+    if not m:
+        raise RuntimeError(f"Could not find DEFAULTS block in {DEFAULTS_JS}")
+    raw = m.group(1)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        # Tolerate minor JS-object syntax: trailing commas, single-quoted
+        # strings and bare true/false/undefined identifiers.
+        cleaned = re.sub(r",\s*([}\]])", r"\1", raw)
+        cleaned = cleaned.replace("true", "True").replace("false", "False").replace("undefined", "None")
+        # Single-quoted strings without escapes -> double-quoted.
+        cleaned = re.sub(r"'([^'\\]*)'", r'"\1"', cleaned)
+        try:
+            return json.loads(cleaned.replace("True", "true").replace("False", "false").replace("None", "null"))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"DEFAULTS block in {DEFAULTS_JS} is not parseable JSON: {exc}") from exc
+
+
+def copy_web_bundle() -> None:
+    if not (WEB_DIR / "index.html").exists():
+        raise RuntimeError(
+            f"No Vite build found at {WEB_DIR} (missing index.html). "
+            "Run `npm run build` in apps/web/ first."
+        )
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Remove stale hashed assets (and legacy root files) so old hashes
+    # never accumulate in docs/.
+    stale_assets = DOCS_DIR / "assets"
+    if stale_assets.is_dir():
+        shutil.rmtree(stale_assets)
+    for name in LEGACY_FILES:
+        legacy = DOCS_DIR / name
+        if legacy.is_file():
+            legacy.unlink()
+
+    for src in sorted(WEB_DIR.rglob("*")):
+        if src.is_dir():
+            continue
+        dest = DOCS_DIR / src.relative_to(WEB_DIR)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+
 
 def main() -> int:
-    web_dir = ROOT / "services" / "solver-py" / "voltcore" / "web"
-    docs_dir = ROOT / "docs"
-    docs_dir.mkdir(parents=True, exist_ok=True)
+    copy_web_bundle()
 
-    # 1. Copy static assets
-    shutil.copy2(web_dir / "styles.css", docs_dir / "styles.css")
-    if (web_dir / "help-data-ab.js").exists():
-        shutil.copy2(web_dir / "help-data-ab.js", docs_dir / "help-data-ab.js")
-    if (web_dir / "help-data-cde.js").exists():
-        shutil.copy2(web_dir / "help-data-cde.js", docs_dir / "help-data-cde.js")
-    if (web_dir / "help-ui.js").exists():
-        shutil.copy2(web_dir / "help-ui.js", docs_dir / "help-ui.js")
-
-    # 2. Rewrite asset links in index.html for relative GitHub Pages paths
-    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
-    index_html = index_html.replace('href="/static/styles.css"', 'href="./styles.css"')
-    index_html = index_html.replace('src="/static/app.js"', 'src="./app.js"')
-    index_html = index_html.replace('src="/static/help-data-ab.js"', 'src="./help-data-ab.js"')
-    index_html = index_html.replace('src="/static/help-data-cde.js"', 'src="./help-data-cde.js"')
-    index_html = index_html.replace('src="/static/help-ui.js"', 'src="./help-ui.js"')
-    (docs_dir / "index.html").write_text(index_html, encoding="utf-8")
-
-    # 3. Extract DEFAULTS from app.js and pre-compute live SimulationResult snapshots
-    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
-    m = re.search(r"/\*__DEFAULTS_START__\*/\s*(\{.*?\})\s*/\*__DEFAULTS_END__\*/", app_js, re.S)
-    if not m:
-        raise RuntimeError("Could not find DEFAULTS block in app.js")
-    defaults = json.loads(m.group(1))
+    defaults = extract_defaults()
 
     client = TestClient(app)
     modules_resp = client.get("/api/modules").json()
+    health: dict | None = None
+    health_resp = client.get("/api/health")
+    if health_resp.status_code == 200:
+        health = health_resp.json()
+
     snapshots: dict[str, dict] = {}
     for endpoint, req_payload in defaults.items():
         r = client.post(endpoint, json=req_payload)
@@ -57,72 +99,13 @@ def main() -> int:
     demo_data = {
         "modules": modules_resp.get("modules", []),
         "responses": snapshots,
+        "health": health,
     }
-    (docs_dir / "demo-data.json").write_text(
+    (DOCS_DIR / "demo-data.json").write_text(
         json.dumps(demo_data, separators=(",", ":")),
         encoding="utf-8",
     )
-
-    # 4. Patch docs/app.js with seamless GitHub Pages static-demo fallback
-    static_shim = """
-/* ---- GitHub Pages Static Demo Fallback ---- */
-let __DEMO_DATA = null;
-async function __loadDemoData() {
-  if (__DEMO_DATA) return __DEMO_DATA;
-  try {
-    const r = await fetch("./demo-data.json");
-    if (r.ok) __DEMO_DATA = await r.json();
-  } catch { /* noop */ }
-  return __DEMO_DATA;
-}
-"""
-    patched_js = app_js.replace('"use strict";', '"use strict";\n' + static_shim, 1)
-
-    # Patch postJson to fall back to __DEMO_DATA.responses[url] when API is not running
-    old_post_marker = "async function postJson(url, body) {"
-    if old_post_marker in patched_js:
-        patched_js = patched_js.replace(
-            old_post_marker,
-            """async function postJson(url, body) {
-  try {
-    const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-    if (!r.ok) throw new Error(await r.text() || ("HTTP " + r.status));
-    return await r.json();
-  } catch (err) {
-    const demo = await __loadDemoData();
-    if (demo && demo.responses && demo.responses[url]) {
-      return clone(demo.responses[url]);
-    }
-    throw err;
-  }
-}
-async function _unused_postJson(url, body) {""",
-            1,
-        )
-
-    # Patch pollHealth to show Static Demo badge cleanly on GitHub Pages
-    patched_js = patched_js.replace(
-        'pill.textContent = "● API offline (static mode)";\n    pill.className = "pill pill-bad";',
-        'const demo = await __loadDemoData();\n'
-        '    if (demo && demo.modules) {\n'
-        '      pill.textContent = `● Static Demo · ${demo.modules.length} modules`;\n'
-        '      pill.className = "pill pill-ok";\n'
-        '      pill.title = "Running verified pre-computed solver snapshots on GitHub Pages. Run FastAPI locally for live parameter solving.";\n'
-        '    } else {\n'
-        '      pill.textContent = "● API offline (static mode)";\n'
-        '      pill.className = "pill pill-bad";\n'
-        '    }',
-    )
-
-    # Patch init() to load all 22 modules from demo-data.json when /api/modules is unavailable
-    patched_js = patched_js.replace(
-        "} catch { modules = FALLBACK_MODULES; }",
-        "} catch { const demo = await __loadDemoData(); modules = (demo && Array.isArray(demo.modules)) ? demo.modules : FALLBACK_MODULES; }",
-    )
-
-    (docs_dir / "app.js").write_text(patched_js, encoding="utf-8")
-    # Add .nojekyll so GitHub Pages serves everything cleanly
-    (docs_dir / ".nojekyll").write_text("", encoding="utf-8")
+    (DOCS_DIR / ".nojekyll").write_text("", encoding="utf-8")
 
     print(f"[PAGES BUILD OK] {len(demo_data['modules'])} modules, {len(snapshots)}/{len(defaults)} verified endpoint snapshots written to docs/")
     return 0
