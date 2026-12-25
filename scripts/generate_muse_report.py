@@ -33,12 +33,6 @@ def main() -> int:
     export_path = Path(sys.argv[6]) if len(sys.argv) > 6 else None
 
     events = parse_jsonl(jsonl_path)
-    export_data: dict[str, Any] = {}
-    if export_path and export_path.exists():
-        try:
-            export_data = json.loads(export_path.read_text(encoding="utf-8", errors="replace"))
-        except json.JSONDecodeError:
-            export_data = {}
 
     total_in = 0
     total_cached = 0
@@ -49,59 +43,41 @@ def main() -> int:
     timeline: list[str] = []
     final_answer = ""
 
-    for idx, ev in enumerate(events):
-        etype = ev.get("type") or ev.get("event") or "unknown"
-        ts = ev.get("timestamp") or ev.get("ts") or ""
+    for ev in events:
+        pt = ev.get("payload_type") or ev.get("type") or ""
+        payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else ev
+        ts = ev.get("recorded_at") or ev.get("timestamp") or ""
 
-        if etype == "model_completed" or "usage" in ev:
-            usage = ev.get("usage") or {}
-            in_t = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
-            ca_t = int(usage.get("cached_input_tokens") or usage.get("cache_read_input_tokens") or 0)
-            out_t = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
-            re_t = int(usage.get("reasoning_tokens") or 0)
-            if in_t or out_t or re_t:
-                model_steps += 1
-                total_in += in_t
-                total_cached += ca_t
-                total_out += out_t
-                total_reasoning += re_t
-                timeline.append(
-                    f"- **[{ts}] `model_completed` (step {model_steps})**: "
-                    f"in={in_t}, cached={ca_t}, out={out_t}, reasoning={re_t}"
-                )
-
-        if etype == "reasoning_committed":
-            resp_id = ev.get("response_id", "")
-            item_id = ev.get("provider_item_id", "")
-            enc = ev.get("encrypted_content") or ""
-            txt = ev.get("text") or ""
+        if pt == "run.usage":
+            models = payload.get("models") or []
+            for m in models:
+                total_in += int(m.get("input_tokens") or 0)
+                total_cached += int(m.get("cached_tokens") or 0)
+                total_out += int(m.get("output_tokens") or 0)
+                total_reasoning += int(m.get("reasoning_tokens") or 0)
+                model_steps += int(m.get("calls") or 0)
             timeline.append(
-                f"- **[{ts}] `reasoning_committed`**: response_id=`{resp_id}`, "
-                f"provider_item_id=`{item_id}`, encrypted_len={len(enc)}"
+                f"- **[{ts}] `run.usage`**: calls={model_steps}, "
+                f"in={total_in:,}, cached={total_cached:,}, out={total_out:,}, reasoning={total_reasoning:,}"
             )
+        elif pt == "task.lifecycle.proposed":
+            tool_calls += 1
+            ev_inner = payload.get("event") if isinstance(payload.get("event"), dict) else {}
+            tool_name = ev_inner.get("tool_name") or ev_inner.get("kind") or "tool"
+            timeline.append(f"- **[{ts}] `task.lifecycle.proposed`** (#{tool_calls}): `{tool_name}`")
+        elif pt == "task.lifecycle.failed":
+            ev_inner = payload.get("event") if isinstance(payload.get("event"), dict) else {}
+            err = str(ev_inner.get("error") or ev_inner.get("reason") or "failed")[:200]
+            timeline.append(f"- **[{ts}] `task.lifecycle.failed`**: {err}")
+        elif pt == "run.terminal.completed":
+            final_answer = str(payload.get("text") or "").strip()
+            timeline.append(f"- **[{ts}] `run.terminal.completed`**: terminal=`{payload.get('terminal')}`")
+        elif pt == "reasoning_committed":
+            enc = payload.get("encrypted_content") or ""
+            txt = payload.get("text") or ""
+            timeline.append(f"- **[{ts}] `reasoning_committed`**: encrypted_len={len(enc)}")
             if txt.strip():
                 timeline.append(f"  ```text\n  {txt.strip()}\n  ```")
-
-        if etype == "assistant_message_committed":
-            role_kind = ev.get("kind") or ev.get("channel") or "message"
-            text = ev.get("text") or ev.get("content") or ""
-            if isinstance(text, list):
-                text = "\n".join(str(x) for x in text)
-            snippet = str(text).strip()
-            if snippet:
-                final_answer = snippet
-                short = snippet[:500] + ("..." if len(snippet) > 500 else "")
-                timeline.append(f"- **[{ts}] `assistant_message_committed` ({role_kind})**:\n  > {short.replace(chr(10), chr(10) + '  > ')}")
-
-        if etype == "assistant_tool_calls_committed":
-            calls = ev.get("tool_calls") or ev.get("calls") or []
-            tool_calls += len(calls)
-            names = [c.get("name") or c.get("tool") or "?" for c in calls if isinstance(c, dict)]
-            timeline.append(f"- **[{ts}] `assistant_tool_calls_committed`**: {len(calls)} call(s) -> `{', '.join(names)}`")
-
-        if etype == "tool_result_batch_committed":
-            results = ev.get("results") or []
-            timeline.append(f"- **[{ts}] `tool_result_batch_committed`**: {len(results)} result(s)")
 
     est_cost = (
         (max(0, total_in - total_cached) / 1e6) * 0.085
@@ -128,8 +104,8 @@ def main() -> int:
         "## Token & Cost Summary",
         "| Metric | Value |",
         "| --- | ---: |",
-        f"| Model Steps | {model_steps} |",
-        f"| Tool Calls | {tool_calls} |",
+        f"| Model Steps (Calls) | {model_steps} |",
+        f"| Tool Calls Proposed | {tool_calls} |",
         f"| Input Tokens | {total_in:,} |",
         f"| Cached Input Tokens | {total_cached:,} |",
         f"| Output Tokens | {total_out:,} |",
@@ -139,12 +115,14 @@ def main() -> int:
         "## Encrypted Reasoning Note",
         "> **Note:** The Meta Muse provider returns encrypted reasoning blobs (`reasoning_committed.encrypted_content`) "
         "with an empty plaintext `text` field. Raw internal chain-of-thought text cannot be decrypted; all observable "
-        "reasoning turns, encrypted payload lengths, token counts, commentary updates, and tool invocations are recorded below.",
+        "reasoning token counts (`reasoning_tokens`), tool lifecycle events, and final summary are recorded below.",
         "",
-        "## Chronological Thinking, Commentary & Tool Timeline",
+        "## Chronological Execution & Tool Timeline",
     ]
     if timeline:
-        md.extend(timeline)
+        md.extend(timeline[:150])
+        if len(timeline) > 150:
+            md.append(f"- *(... {len(timeline) - 150} additional events omitted for brevity; full trace in export JSON)*")
     else:
         md.append("- *(No structured JSONL events parsed — check raw stderr/stdout logs.)*")
 
@@ -159,7 +137,6 @@ def main() -> int:
 
     report_path.write_text("\n".join(md), encoding="utf-8")
 
-    # Append compact entry to ledger
     ledger_dir = Path("runs/muse")
     ledger_dir.mkdir(parents=True, exist_ok=True)
     ledger_entry = {
@@ -182,7 +159,8 @@ def main() -> int:
 
     print(
         f"[MUSE SUMMARY] pkg={pkg_id} steps={model_steps} tools={tool_calls} "
-        f"in={total_in} out={total_out} reasoning={total_reasoning} est=${est_cost:.4f} report={report_path}"
+        f"in={total_in} cached={total_cached} out={total_out} reasoning={total_reasoning} "
+        f"est=${est_cost:.4f} report={report_path}"
     )
     return 0
 
