@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voltcore.itu.edu.tr/schemas/voltcore-v1.json",
+  "title": "VoltCore Workbench Unified Engineering Graph Contracts",
+  "type": "object",
+  "$defs": {
+    "UnitValue": {
+      "type": "object",
+      "required": ["value", "unit"],
+      "properties": {
+        "value": { "type": "number" },
+        "unit": { "type": "string" }
+      }
+    },
+    "SignalTrace": {
+      "type": "object",
+      "required": ["name", "x_label", "x_unit", "y_label", "y_unit", "x", "y"],
+      "properties": {
+        "name": { "type": "string" },
+        "x_label": { "type": "string" },
+        "x_unit": { "type": "string" },
+        "y_label": { "type": "string" },
+        "y_unit": { "type": "string" },
+        "x": { "type": "array", "items": { "type": "number" } },
+        "y": { "type": "array", "items": { "type": "number" } },
+        "metadata": { "type": "object" }
+      }
+    },
+    "PhysicsCheck": {
+      "type": "object",
+      "required": ["name", "passed", "measured", "tolerance", "unit"],
+      "properties": {
+        "name": { "type": "string" },
+        "passed": { "type": "boolean" },
+        "measured": { "type": "number" },
+        "expected": { "type": ["number", "null"] },
+        "tolerance": { "type": "number" },
+        "unit": { "type": "string" },
+        "detail": { "type": "string" }
+      }
+    },
+    "SimulationResult": {
+      "type": "object",
+      "required": ["module_id", "course_codes", "status", "metrics", "traces", "symbolic", "physics_checks"],
+      "properties": {
+        "module_id": { "type": "string" },
+        "course_codes": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["ok", "warning", "error"] },
+        "metrics": { "type": "object" },
+        "traces": { "type": "array", "items": { "$ref": "#/$defs/SignalTrace" } },
+        "symbolic": { "type": "object" },
+        "physics_checks": { "type": "array", "items": { "$ref": "#/$defs/PhysicsCheck" } },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "CircuitComponent": {
+      "type": "object",
+      "required": ["id", "kind", "nodes", "value"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "type": "string", "enum": ["R", "L", "C", "V", "I", "VAC", "D", "BJT", "MOSFET", "OPAMP", "VCVS", "VCCS"] },
+        "nodes": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+        "value": { "type": "number" },
+        "params": { "type": "object" }
+      }
+    },
+    "CircuitGraph": {
+      "type": "object",
+      "required": ["name", "components"],
+      "properties": {
+        "name": { "type": "string" },
+        "ground_node": { "type": "string", "default": "0" },
+        "components": { "type": "array", "items": { "$ref": "#/$defs/CircuitComponent" } }
+      }
+    },
+    "TransferFunc": {
+      "type": "object",
+      "required": ["num", "den"],
+      "properties": {
+        "num": { "type": "array", "items": { "type": "number" } },
+        "den": { "type": "array", "items": { "type": "number" } },
+        "dt": { "type": ["number", "null"] },
+        "name": { "type": "string" }
+      }
+    },
+    "GridModel": {
+      "type": "object",
+      "required": ["name", "base_mva", "buses", "lines"],
+      "properties": {
+        "name": { "type": "string" },
+        "base_mva": { "type": "number", "default": 100.0 },
+        "frequency_hz": { "type": "number", "default": 50.0 },
+        "buses": { "type": "array", "items": { "type": "object" } },
+        "lines": { "type": "array", "items": { "type": "object" } },
+        "generators": { "type": "array", "items": { "type": "object" } },
+        "loads": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "FieldMesh": {
+      "type": "object",
+      "required": ["nx", "ny", "lx", "ly", "potential"],
+      "properties": {
+        "nx": { "type": "integer" },
+        "ny": { "type": "integer" },
+        "lx": { "type": "number" },
+        "ly": { "type": "number" },
+        "potential": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+        "ex": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+        "ey": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } }
+      }
+    },
+    "CoSimLink": {
+      "type": "object",
+      "required": ["id", "source_module", "source_port", "target_module", "target_port"],
+      "properties": {
+        "id": { "type": "string" },
+        "source_module": { "type": "string" },
+        "source_port": { "type": "string" },
+        "target_module": { "type": "string" },
+        "target_port": { "type": "string" },
+        "scale": { "type": "number", "default": 1.0 }
+      }
+    },
+    "ModuleManifest": {
+      "type": "object",
+      "required": ["id", "name", "layer", "course_codes", "endpoint", "visualizer", "ports_in", "ports_out"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "layer": { "type": "string", "enum": ["A", "B", "C", "D", "E"] },
+        "course_codes": { "type": "array", "items": { "type": "string" } },
+        "endpoint": { "type": "string" },
+        "visualizer": { "type": "string" },
+        "ports_in": { "type": "array", "items": { "type": "string" } },
+        "ports_out": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" }
+      }
+    },
+    "ProjectWorkspace": {
+      "type": "object",
+      "required": ["schema_version", "project_id", "name", "modules", "links"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "project_id": { "type": "string" },
+        "name": { "type": "string" },
+        "curriculum": { "type": "string", "default": "ITU_ELKE_LS_2021" },
+        "modules": { "type": "object" },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/CoSimLink" } },
+        "bom": { "type": "array", "items": { "type": "object" } },
+        "lab_datasets": { "type": "array", "items": { "type": "object" } }
+      }
+    }
+  }
+}

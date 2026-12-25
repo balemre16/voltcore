@@ -1,0 +1,10 @@
+[package]
+name = "mna-core"
+version = "0.1.0"
+edition = "2021"
+description = "High-speed Modified Nodal Analysis (MNA) & power electronics switching core for VoltCore Workbench"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
