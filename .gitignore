@@ -14,9 +14,10 @@ apps/desktop/src-tauri/target/
 # Rust
 crates/*/target/
 
-# Raw Muse streams (keep muse-reports/ tracked)
+# Raw Muse streams & local-only Muse thinking reports (never push to GitHub)
 runs/muse/*.jsonl
 runs/muse/*.stderr.log
 runs/muse/*-export.json
+muse-reports/
 .DS_Store
 Thumbs.db
