@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoltCore Workbench</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">VC</div>
+    <div class="brand-text">
+      <div class="app-title">VoltCore Workbench</div>
+      <div class="app-sub">ITU ELKE_LS · Unified Engineering Graph</div>
+    </div>
+  </div>
+  <div class="module-head">
+    <div id="active-title" class="active-title">Select a module</div>
+    <div id="active-tags" class="tags"></div>
+  </div>
+  <div class="toolbar">
+    <span id="health-pill" class="pill pill-unknown" title="API health">… connecting</span>
+    <button id="btn-live" class="btn btn-ghost" type="button">▶ Live Scope</button>
+    <button id="btn-cosim" class="btn btn-ghost" type="button">Co-Simulation Demo</button>
+    <button id="btn-export" class="btn btn-ghost" type="button">Export .vcore JSON</button>
+    <button id="btn-run" class="btn btn-primary" type="button">▶ Run Simulation</button>
+  </div>
+</header>
+
+<div id="layout">
+  <aside id="sidebar">
+    <div class="side-head">
+      <span>Curriculum</span>
+      <span id="module-count" class="muted"></span>
+    </div>
+    <div class="side-search"><input id="module-filter" type="search" placeholder="Filter modules / codes…"></div>
+    <nav id="module-tree" aria-label="Modules by layer"></nav>
+    <div class="side-foot muted">Drag graph nodes to rearrange. Runs fully offline — no CDN.</div>
+  </aside>
+
+  <main id="center">
+    <section id="graph-panel" class="panel">
+      <div class="panel-head">
+        <span id="graph-title">Unified Graph</span>
+        <span id="graph-mode" class="muted"></span>
+        <span class="spacer"></span>
+        <span class="muted hint">drag nodes · scroll to zoom graph</span>
+      </div>
+      <svg id="graph" viewBox="0 0 900 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Engineering graph"></svg>
+    </section>
+
+    <section id="viz-panel" class="panel">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="scope" role="tab">Oscilloscope</button>
+        <button class="tab" data-tab="heatmap" role="tab">Field / Lux Heatmap</button>
+        <button class="tab" data-tab="symbolic" role="tab">Symbolic &amp; Equations</button>
+        <button class="tab" data-tab="physics" role="tab">Physics Verification <span id="physics-badge" class="mini-badge"></span></button>
+        <button class="tab" data-tab="metrics" role="tab">Metrics / JSON</button>
+        <span class="spacer"></span>
+        <span id="result-status" class="pill pill-unknown">idle</span>
+      </div>
+      <div id="tab-scope" class="tabpage active">
+        <div class="scope-wrap">
+          <canvas id="scope-canvas"></canvas>
+          <div id="scope-legend" class="legend"></div>
+        </div>
+        <div class="scope-bar">
+          <label><input type="checkbox" id="scope-logx"> log-x</label>
+          <label><input type="checkbox" id="scope-autoscale" checked> autoscale</label>
+          <span id="scope-cursor" class="mono muted">hover chart for cursor readout</span>
+          <span class="spacer"></span>
+          <span id="scope-meta" class="mono muted"></span>
+        </div>
+      </div>
+      <div id="tab-heatmap" class="tabpage">
+        <div class="heat-wrap">
+          <canvas id="heat-canvas"></canvas>
+          <div class="heat-side">
+            <div id="heat-info" class="muted">Run a field (EEF 212E) or illumination (ELK 307E) module to see the 2D matrix.</div>
+            <canvas id="heat-bar" width="18" height="180"></canvas>
+            <div id="heat-scale" class="mono muted"></div>
+          </div>
+        </div>
+        <div id="heat-cursor" class="mono muted">hover heatmap for cell readout</div>
+      </div>
+      <div id="tab-symbolic" class="tabpage"><div id="symbolic-body" class="empty">No symbolic output yet — run a simulation.</div></div>
+      <div id="tab-physics" class="tabpage"><div id="physics-body" class="empty">No verification checks yet — run a simulation.</div></div>
+      <div id="tab-metrics" class="tabpage">
+        <div id="metrics-grid" class="metrics-grid"></div>
+        <details class="raw-json"><summary>Raw SimulationResult JSON</summary><pre id="raw-json" class="mono">{}</pre></details>
+      </div>
+    </section>
+  </main>
+
+  <aside id="inspector">
+    <div class="panel-head"><span>Parameter Inspector</span><span id="insp-endpoint" class="mono muted"></span></div>
+    <div id="insp-warn" class="warn hidden"></div>
+    <form id="insp-form" autocomplete="off"></form>
+    <details id="json-editor-wrap" open>
+      <summary>Request JSON <span class="muted">(authoritative — form edits sync here)</span></summary>
+      <textarea id="json-editor" class="mono" spellcheck="false"></textarea>
+      <div id="json-error" class="error-text"></div>
+    </details>
+    <div class="insp-foot">
+      <div class="muted">Warnings</div>
+      <div id="result-warnings" class="muted">—</div>
+    </div>
+  </aside>
+</div>
+<div id="toast" class="hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
