@@ -25,6 +25,8 @@
     <button id="btn-cosim" class="btn btn-ghost" type="button">Co-Simulation Demo</button>
     <button id="btn-export" class="btn btn-ghost" type="button">Export .vcore JSON</button>
     <button id="btn-run" class="btn btn-primary" type="button">▶ Run Simulation</button>
+    <button id="btn-concept" class="btn btn-ghost" type="button" title="About VoltCore & Concept">ⓘ Concept</button>
+    <button id="btn-help" class="btn btn-help" type="button" aria-label="Module Help" title="What does this module do? (Shortcut: ?)">?</button>
   </div>
 </header>
 
@@ -40,6 +42,16 @@
   </aside>
 
   <main id="center">
+    <div id="module-brief" class="module-brief" aria-live="polite">
+      <div class="brief-main">
+        <span class="brief-badge" id="brief-layer">Layer</span>
+        <span id="brief-text" class="brief-text">Select a module from the sidebar to see what it solves.</span>
+      </div>
+      <div class="brief-actions">
+        <button id="btn-brief-more" class="brief-link" type="button">What does this do? ?</button>
+        <button id="btn-brief-concept" class="brief-link" type="button">About Concept</button>
+      </div>
+    </div>
     <section id="graph-panel" class="panel">
       <div class="panel-head">
         <span id="graph-title">Unified Graph</span>
@@ -108,7 +120,27 @@
     </div>
   </aside>
 </div>
+<div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="help-modal-title" class="modal-title">VoltCore Help</h2>
+      <div class="lang-toggle" role="group" aria-label="Language / Dil">
+        <button id="lang-en" class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button id="lang-tr" class="lang-btn" type="button" data-lang="tr" aria-pressed="false">TR</button>
+      </div>
+      <button id="btn-help-close" class="modal-close" type="button" aria-label="Close" title="Close (Esc)">×</button>
+    </div>
+    <div class="help-tabs" role="tablist" aria-label="Help sections">
+      <button class="help-tab active" type="button" role="tab" data-help-tab="module" aria-selected="true">This Module</button>
+      <button class="help-tab" type="button" role="tab" data-help-tab="concept" aria-selected="false">About VoltCore Concept</button>
+    </div>
+    <div id="help-modal-body" class="modal-body"></div>
+  </div>
+</div>
 <div id="toast" class="hidden"></div>
+<script src="/static/help-data-ab.js"></script>
+<script src="/static/help-data-cde.js"></script>
+<script src="/static/help-ui.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

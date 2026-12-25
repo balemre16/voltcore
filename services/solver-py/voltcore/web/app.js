@@ -127,6 +127,7 @@ function selectModule(m) {
   buildInspector(); syncJsonEditor(); drawGraph(); setStatus("idle", "pill-unknown");
   $("#result-warnings").textContent = "—";
   if (!DEFAULTS[m.endpoint]) toast(`No bundled default payload for ${m.endpoint} — edit JSON and run.`);
+  window.dispatchEvent(new CustomEvent("voltcore:module-change", { detail: { module: m, payload } }));
 }
 
 /* ---------------- parameter inspector ---------------- */
@@ -691,6 +692,7 @@ function showCosimGraph() {
   active = {id: "cosim_demo", name: "Co-Simulation Demo", endpoint: "/api/e/cosim/drive-to-grid", visualizer: "cosim", layer: "E", course_codes: ["ELK 331E", "ELK 356E", "KON 313E", "ELK 322E", "ELK 4901E"]};
   payload = clone(DEFAULTS["/api/e/cosim/drive-to-grid"]);
   drawGraph();
+  window.dispatchEvent(new CustomEvent("voltcore:module-change", { detail: { module: active, payload } }));
   active = prev; payload = prevPayload;
 }
 

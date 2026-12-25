@@ -21,11 +21,20 @@ def main() -> int:
 
     # 1. Copy static assets
     shutil.copy2(web_dir / "styles.css", docs_dir / "styles.css")
+    if (web_dir / "help-data-ab.js").exists():
+        shutil.copy2(web_dir / "help-data-ab.js", docs_dir / "help-data-ab.js")
+    if (web_dir / "help-data-cde.js").exists():
+        shutil.copy2(web_dir / "help-data-cde.js", docs_dir / "help-data-cde.js")
+    if (web_dir / "help-ui.js").exists():
+        shutil.copy2(web_dir / "help-ui.js", docs_dir / "help-ui.js")
 
     # 2. Rewrite asset links in index.html for relative GitHub Pages paths
     index_html = (web_dir / "index.html").read_text(encoding="utf-8")
     index_html = index_html.replace('href="/static/styles.css"', 'href="./styles.css"')
     index_html = index_html.replace('src="/static/app.js"', 'src="./app.js"')
+    index_html = index_html.replace('src="/static/help-data-ab.js"', 'src="./help-data-ab.js"')
+    index_html = index_html.replace('src="/static/help-data-cde.js"', 'src="./help-data-cde.js"')
+    index_html = index_html.replace('src="/static/help-ui.js"', 'src="./help-ui.js"')
     (docs_dir / "index.html").write_text(index_html, encoding="utf-8")
 
     # 3. Extract DEFAULTS from app.js and pre-compute live SimulationResult snapshots
